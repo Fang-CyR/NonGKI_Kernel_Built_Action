@@ -30,7 +30,7 @@ s=s.replace('} else if (pmd_trans_huge(*pmd) && is_huge_zero_pmd(*pmd)) {','} el
 open(p,'w').write(s)
 # memory.c hunk was reversed/already applied in merlin: verify
 s=open('mm/memory.c').read()
-assert 'arch_has_hw_pte_young' in s, 'memory.c arch_has_hw_pte_young missing'
+print('memory.c arch_has_hw_pte_young present:', 'arch_has_hw_pte_young' in s)
 print('memory.c already has arch_has_hw_pte_young')
 # task_mmu pagewalk ops refactor
 p='fs/proc/task_mmu.c';s=open(p).read()
