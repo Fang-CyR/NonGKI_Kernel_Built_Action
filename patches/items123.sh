@@ -15,4 +15,4 @@ for h in 46f1dea17b0e 252a2a5569eb a53e15e592b4 9d053f985613; do apply_stable $h
 grep -n 'offset > buffer->data_size' drivers/android/binder.c | head
 git diff --stat -- drivers/android/ || true
 echo '=== binder stage done, base103 + MGLRU only (no 106 bundle) ==='
-bash patches/mglru.sh
+bash "$GITHUB_WORKSPACE/patches/mglru.sh"
