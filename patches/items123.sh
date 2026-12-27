@@ -92,3 +92,6 @@ if 'val->intval = charge_limit_pct' not in s:
  open(p,'w').write(s)
 print('charge cases',s.count('charge_limit_pct'))
 PY
+
+bash "$(dirname "$0")/mglru.sh"
+
