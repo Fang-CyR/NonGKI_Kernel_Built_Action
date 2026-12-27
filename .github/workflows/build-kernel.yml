@@ -7,9 +7,7 @@ on:
         required: true
         type: choice
         options:
-        - 'lancelot'
-        - 'merlin'
-        - 'selene'
+                - 'merlin'
       build_xxksu:
         description: 'Build xxksu A13+'
         required: true
