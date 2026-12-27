@@ -80,3 +80,16 @@ echo MGLRU-applied-default-enabled
 # Build116 fix: MGLRU patch leaves set_task_reclaim_state unused in mm/vmscan.c (-Werror=unused-function)
 grep -n 'set_task_reclaim_state' mm/vmscan.c | head
 python3 -c "import re,pathlib; p=pathlib.Path('mm/vmscan.c'); s=p.read_text(); s2,n=re.subn(r'(?m)^static void set_task_reclaim_state[(]', 'static void __maybe_unused set_task_reclaim_state(', s, count=1); assert n==1 or '__maybe_unused set_task_reclaim_state' in s, 'set_task_reclaim_state def not found'; p.write_text(s2); print('vmscan unused fix',n)"
+
+# Build117 fix: mmzone.h static-inline stubs clash with real lru_gen_* in mm/workingset.c
+python3 - <<'PY'
+import re
+p='include/linux/mmzone.h';s=open(p).read()
+for name,decl in [('lru_gen_eviction','void *lru_gen_eviction(struct page *page);'),('lru_gen_refault','void lru_gen_refault(struct page *page, void *shadow);')]:
+    s,n=re.subn(r'(?ms)^static inline [^\n]*'+name+r'[^\n]*\n\{.*?^\}\n',decl+'\n',s,count=1)
+    print(name,'stub->decl',n)
+    assert n==1 or decl in s, name+' stub not found'
+open(p,'w').write(s)
+print('mmzone lru_gen fix ok')
+PY
+grep -n 'lru_gen_eviction\|lru_gen_refault' include/linux/mmzone.h mm/workingset.c
