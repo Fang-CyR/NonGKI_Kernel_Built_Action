@@ -3,9 +3,9 @@
 set -e
 echo '=== items123 1a binder security ==='
 apply_stable() {
-  local h=$1; echo "--- stable $h"
+  local h=$1; echo "--- stable $h"; rm -f /tmp/items123.patch
   for i in 1 2 3 4 5; do curl -fsSL "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/patch/?id=$h" -o /tmp/items123.patch && break; sleep 5; done
-  grep -m1 'Subject:' /tmp/items123.patch
+  test -s /tmp/items123.patch || { echo "stable fetch failed"; return 1; }; grep -m1 'Subject:' /tmp/items123.patch
   patch -p1 --forward --fuzz=3 < /tmp/items123.patch
 }
 # 5a32bfd23022 NOT fuzz-applied (wrong function in 4.14, build100).
@@ -30,8 +30,8 @@ PY
 grep -n -A8 'kbase_vmap_prot' drivers/misc/mediatek/gpu/gpu_mali/mali_bifrost/mali-r25p0/drivers/gpu/arm/midgard/mali_kbase_mem.c | head -20
 git diff --stat -- drivers/misc/mediatek/gpu/ || true
 echo '=== items123 1c WiFi wlan-gen4m OOB fixes ==='
-for h in 96e58dc3b8eb b6cc8bdff7b6; do apply_stable $h; sleep 2; done
-git diff --stat -- drivers/staging/ || true
+echo 'wifi hashes 96e58dc3b8eb b6cc8bdff7b6 not in linux-stable (404, gen4m is vendor-only), 1c skipped'; ls drivers/misc/mediatek/connectivity/wlan/core/gen4m/Makefile
+git diff --stat -- drivers/misc/mediatek/connectivity/ || true
 echo '=== items123 2 WireGuard 3 bundle config ==='
 CFG=arch/arm64/configs/merlin_defconfig
 for c in CONFIG_WIREGUARD CONFIG_USB_CONFIGFS_F_HID CONFIG_IP_SET CONFIG_IP_SET_HASH_IP CONFIG_IP_SET_HASH_NET CONFIG_NETFILTER_XT_SET CONFIG_NETFILTER_XT_TARGET_TPROXY CONFIG_NETFILTER_XT_MATCH_ADDRTYPE CONFIG_NETFILTER_XT_MATCH_IPVS CONFIG_IP_VS CONFIG_IP_VS_RR CONFIG_IP_VS_WRR CONFIG_IP_VS_SH CONFIG_BRIDGE_NETFILTER; do
