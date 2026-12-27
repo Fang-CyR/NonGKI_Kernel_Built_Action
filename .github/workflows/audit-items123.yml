@@ -10,7 +10,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: Audit5 failed patches detail
+      - name: Audit6 fuzz apply
         shell: bash
         run: |
           set +e
@@ -18,8 +18,9 @@ jobs:
           git clone -q --depth 1 -b "$KERNEL_SOURCE_BRANCH" "$KERNEL_SOURCE" kernel
           cd kernel
           bash ../patches/binder_freeze.sh >/dev/null; echo freeze=$?
-          for h in 5a32bfd23022 68a28f551e46 252a2a5569eb 6c88024cab83; do echo "===PATCH $h==="; curl -fsSL "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/patch/?id=$h" | sed -n '/^diff --git/,$p'; done
-          echo '===WIFI PATCH==='; curl -fsSL "https://github.com/LineageOS/android_kernel_motorola_mt6765/commit/293d70a.patch" | head -n 120
-          echo '===MALI==='; M=drivers/misc/mediatek/gpu/gpu_mali/mali_bifrost/mali-r25p0/drivers/gpu/arm/midgard; grep -RIn 'process_mm' $M --include='*.c' --include='*.h'
-          echo '===CHARGE==='; sed -n '600,780p' drivers/power/supply/mediatek/battery/mtk_battery.c
+          for h in 5a32bfd23022 68a28f551e46 46f1dea17b0e 252a2a5569eb a53e15e592b4 6c88024cab83 9d053f985613; do echo "=== $h"; curl -fsSL "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/patch/?id=$h" -o /tmp/p.patch; patch -p1 --forward --fuzz=3 --dry-run < /tmp/p.patch; echo fuzz_dry=$?; done
+          echo '=== wifi fuzz'; curl -fsSL "https://github.com/LineageOS/android_kernel_motorola_mt6765/commit/293d70a.patch" -o /tmp/w.patch; patch -p1 --forward --fuzz=3 --dry-run < /tmp/w.patch; echo wifi_fuzz_dry=$?
+          echo '=== mali context init/term'; M=drivers/misc/mediatek/gpu/gpu_mali/mali_bifrost/mali-r25p0/drivers/gpu/arm/midgard; grep -n 'kbase_context_common_init\|kbase_context_common_term\|kbase_context_init\|kbase_context_term' $M/context/mali_kbase_context.c $M/mali_kbase_core_linux.c | head -n 40
+          sed -n '2740,2800p;3080,3180p' $M/mali_kbase_mem_linux.c
+          echo '=== charge set'; grep -n 'battery_set_property\|battery_property_is_writeable\|mtk_battery_properties' drivers/power/supply/mediatek/battery/mtk_battery.c; sed -n '780,900p' drivers/power/supply/mediatek/battery/mtk_battery.c
           true
