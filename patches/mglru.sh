@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-echo '=== MGLRU only on items123 base103 (no 106 bundle) ==='
+echo MGLRU-default-base113-bundle-nocharge
 curl -fsSL 'https://github.com/seriaTvT/kernel_mt6893/compare/7a9d826..eaa03a7.patch' -o /tmp/mglru-full.patch
 python3 - <<'PY'
 import re
@@ -72,7 +72,7 @@ sed -i '/CONFIG_LRU_GEN/d' "$D"
 cat >> "$D" <<'EOF'
 CONFIG_LRU_GEN=y
 CONFIG_LRU_GEN_STATS=y
-# CONFIG_LRU_GEN_ENABLED is not set
+CONFIG_LRU_GEN_ENABLED=y
 EOF
 grep -n LRU_GEN "$D"
-echo 'MGLRU applied boots disabled runtime toggle'
+echo MGLRU-applied-default-enabled
