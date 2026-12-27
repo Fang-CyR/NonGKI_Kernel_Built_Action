@@ -10,12 +10,15 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: Audit7 verify items123 binder
+      - name: Audit10 mali wifi battery
         shell: bash
         run: |
           source config-xxksu.env
           git clone -q --depth 1 -b "$KERNEL_SOURCE_BRANCH" "$KERNEL_SOURCE" kernel
           cd kernel
-          bash ../patches/binder_freeze.sh >/dev/null; echo freeze=$?
-          bash ../patches/items123.sh; echo items123_exit=$?
-          grep -n -A3 'binder_get_object' drivers/android/binder.c | head -n 30
+          echo ==MALI process_mm==; grep -rn 'process_mm' drivers/misc/mediatek/gpu/gpu_mali/mali_bifrost/mali-r25p0/drivers/gpu/arm/midgard/ | head -n 80
+          echo ==MALI context init term==; grep -rn 'kbase_context_common_init\|kbase_context_common_term\|kbase_context_init\|kbase_context_term' drivers/misc/mediatek/gpu/gpu_mali/mali_bifrost/mali-r25p0/drivers/gpu/arm/midgard/*.c | head -n 40
+          echo ==WIFI patch==; curl -sL https://github.com/LineageOS/android_kernel_motorola_mt6765/commit/293d70a.patch | head -n 300
+          echo ==BATTERY props==; grep -rn 'CHARGE_CONTROL\|charge_control\|POWER_SUPPLY_PROP_CAPACITY\|set_property\|property_is_writeable' drivers/power/supply/mediatek/ include/linux/power_supply.h | head -n 100
+          echo ==DEFCONFIG==; grep -E 'USB_CONFIGFS_F_HID|IP_SET|NFQUEUE|TARGET_HL|WIREGUARD|LRU_GEN|MAPLE|TCP_CONG_BBR|LZ4' arch/arm64/configs/merlin_defconfig || true
+          echo ==PSY enum==; grep -n 'CHARGE_CONTROL\|CAPACITY_LEVEL' include/linux/power_supply.h
