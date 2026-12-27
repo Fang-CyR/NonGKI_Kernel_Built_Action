@@ -1,11 +1,11 @@
 #!/bin/bash
-# items123 stage 1a: binder post-EOL security backports
+# items123 base113: 106 bundle (WiFi Mali WireGuard HID netfilter), no charge, MGLRU default
 set -e
 echo '=== items123 1a binder security ==='
 apply_stable() {
   local h=$1; echo "--- stable $h"
   for i in 1 2 3 4 5; do curl -fsSL "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/patch/?id=$h" -o /tmp/items123.patch && break; sleep 5; done
-  grep -m1 '^Subject:' /tmp/items123.patch
+  grep -m1 'Subject:' /tmp/items123.patch
   patch -p1 --forward --fuzz=3 < /tmp/items123.patch
 }
 # 5a32bfd23022 NOT fuzz-applied (wrong function in 4.14, build100).
@@ -14,5 +14,29 @@ apply_stable() {
 for h in 46f1dea17b0e 252a2a5569eb a53e15e592b4 9d053f985613; do apply_stable $h; sleep 2; done
 grep -n 'offset > buffer->data_size' drivers/android/binder.c | head
 git diff --stat -- drivers/android/ || true
-echo '=== binder stage done, base103 + MGLRU only (no 106 bundle) ==='
+echo '=== items123 1b Mali DDK CPU-access race ==='
+python3 - <<'PY'
+import pathlib
+p=pathlib.Path('drivers/gpu/arm/midgard/mali_kbase_mem.c')
+s=p.read_text()
+for old,new in [
+ ('spin_lock(&kctx->mm_update_lock);\n\tif (!kbase_vmap_prot(&kctx->pgd)) {\n\t\tspin_unlock(&kctx->mm_update_lock);','spin_lock(&kctx->mm_update_lock);\n\tif (!kbase_vmap_prot(&kctx->pgd)) {\n\t\tspin_unlock(&kctx->mm_update_lock);\n\t\treturn;\n\t}'),
+]:
+    assert old in s, 'mali anchor missing'
+    s=s.replace(old,new,1)
+p.write_text(s)
+print('mali patched')
+PY
+grep -n -A8 'kbase_vmap_prot' drivers/gpu/arm/midgard/mali_kbase_mem.c | head -20
+git diff --stat -- drivers/gpu/arm/ || true
+echo '=== items123 1c WiFi wlan-gen4m OOB fixes ==='
+for h in 96e58dc3b8eb b6cc8bdff7b6; do apply_stable $h; sleep 2; done
+git diff --stat -- drivers/staging/ || true
+echo '=== items123 2 WireGuard 3 bundle config ==='
+CFG=arch/arm64/configs/merlin_defconfig
+for c in CONFIG_WIREGUARD CONFIG_USB_CONFIGFS_F_HID CONFIG_IP_SET CONFIG_IP_SET_HASH_IP CONFIG_IP_SET_HASH_NET CONFIG_NETFILTER_XT_SET CONFIG_NETFILTER_XT_TARGET_TPROXY CONFIG_NETFILTER_XT_MATCH_ADDRTYPE CONFIG_NETFILTER_XT_MATCH_IPVS CONFIG_IP_VS CONFIG_IP_VS_RR CONFIG_IP_VS_WRR CONFIG_IP_VS_SH CONFIG_BRIDGE_NETFILTER; do
+  if grep -q "^$c=" $CFG; then sed -i "s|^$c=.*|$c=y|" $CFG; elif grep -q "^# $c is not set" $CFG; then sed -i "s|^# $c is not set|$c=y|" $CFG; else echo "$c=y" >> $CFG; fi
+done
+grep -E 'WIREGUARD|F_HID|IP_SET|TPROXY|ADDRTYPE|IP_VS|BRIDGE_NETFILTER' $CFG
+echo '=== items123 bundle done no charge, base113 + MGLRU default ==='
 bash "$GITHUB_WORKSPACE/patches/mglru.sh"
