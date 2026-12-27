@@ -20,8 +20,6 @@ jobs:
           git clone --depth 1 -b "$KERNEL_SOURCE_BRANCH" "$KERNEL_SOURCE" kernel
           cd kernel
           echo '== HEAD =='; git log -1 --oneline; head -5 Makefile
-          echo '== apply CIP as in build =='
-          bash ../patches/cip_357plus17.sh; echo "cip_exit=$?"
           echo '== defconfig relevant =='
           grep -E 'WIREGUARD|IP_SET|NFQUEUE|XT_TARGET_HL|XT_TARGET_TTL|USB_CONFIGFS|USB_GADGET|CHARGER|BATTERY|POWER_SUPPLY|MTK.*CHARG|BBR|MAPLE|SCHED.*GOV|CPU_FREQ_GOV|MALI|WLAN|CONNECTIVITY|BINDER' arch/arm64/configs/merlin_defconfig | head -n 300
           echo '== binder files =='; ls -l drivers/android/; wc -l drivers/android/binder*.c
