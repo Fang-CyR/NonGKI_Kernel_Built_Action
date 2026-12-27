@@ -20,9 +20,11 @@ grep -n 'process_mm\|mmgrab\|mmdrop' drivers/misc/mediatek/gpu/gpu_mali/mali_bif
 echo '=== 1c WiFi ALPS07730658 ==='
 curl -fsSL https://github.com/LineageOS/android_kernel_motorola_mt6765/commit/293d70a.patch -o /tmp/wifi.patch
 grep -m1 '^Subject:' /tmp/wifi.patch; grep '^diff --git' /tmp/wifi.patch
+python3 $GITHUB_WORKSPACE/patches/wifi_gl_vendor_fixup.py pre
 patch -p1 --forward --fuzz=3 < /tmp/wifi.patch || true
 echo '--- rejects:'; find drivers/misc/mediatek/connectivity -name '*.rej' -print -exec cat {} \; || true
 find drivers/misc/mediatek/connectivity -name '*.rej' -delete
+python3 $GITHUB_WORKSPACE/patches/wifi_gl_vendor_fixup.py post
 grep -rn '1500' drivers/misc/mediatek/connectivity/wlan/core/gen4m/mgmt/ais_fsm.c drivers/misc/mediatek/connectivity/wlan/core/gen4m/nic/nic_cmd_event.c 2>/dev/null | head
 git diff --stat -- drivers/misc/mediatek/connectivity/ || true
 echo '=== item1 done no MGLRU ==='
