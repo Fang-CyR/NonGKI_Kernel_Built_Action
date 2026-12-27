@@ -26,3 +26,69 @@ find drivers/misc/mediatek/connectivity -name '*.rej' -delete
 grep -rn '1500' drivers/misc/mediatek/connectivity/wlan/core/gen4m/mgmt/ais_fsm.c drivers/misc/mediatek/connectivity/wlan/core/gen4m/nic/nic_cmd_event.c 2>/dev/null | head
 git diff --stat -- drivers/misc/mediatek/connectivity/ || true
 echo '=== item1 done no MGLRU ==='
+
+echo '=== 2 WireGuard ==='
+rm -rf /tmp/wg && git clone -q --depth 1 https://github.com/WireGuard/wireguard-linux-compat /tmp/wg
+/tmp/wg/kernel-tree-scripts/create-patch.sh > /tmp/wg.patch; wc -l /tmp/wg.patch
+git apply --check /tmp/wg.patch && git apply /tmp/wg.patch
+echo '=== 3 bundle defconfig ==='
+cat >> arch/arm64/configs/merlin_defconfig <<'CFG'
+CONFIG_WIREGUARD=y
+CONFIG_USB_CONFIGFS_F_HID=y
+CONFIG_IP_SET=y
+CONFIG_IP_SET_MAX=65534
+CONFIG_IP_SET_BITMAP_IP=y
+CONFIG_IP_SET_BITMAP_IPMAC=y
+CONFIG_IP_SET_BITMAP_PORT=y
+CONFIG_IP_SET_HASH_IP=y
+CONFIG_IP_SET_HASH_IPMARK=y
+CONFIG_IP_SET_HASH_IPPORT=y
+CONFIG_IP_SET_HASH_IPPORTIP=y
+CONFIG_IP_SET_HASH_IPPORTNET=y
+CONFIG_IP_SET_HASH_IPMAC=y
+CONFIG_IP_SET_HASH_MAC=y
+CONFIG_IP_SET_HASH_NET=y
+CONFIG_IP_SET_HASH_NETNET=y
+CONFIG_IP_SET_HASH_NETPORT=y
+CONFIG_IP_SET_HASH_NETIFACE=y
+CONFIG_IP_SET_LIST_SET=y
+CONFIG_NETFILTER_XT_SET=y
+CONFIG_NETFILTER_NETLINK_QUEUE=y
+CONFIG_NETFILTER_XT_TARGET_NFQUEUE=y
+CONFIG_NETFILTER_XT_TARGET_HL=y
+CONFIG_IP6_NF_TARGET_HL=y
+CFG
+grep -E 'WIREGUARD|USB_CONFIGFS_F_HID|IP_SET=|NFQUEUE|TARGET_HL' arch/arm64/configs/merlin_defconfig
+echo '=== 3 charge limit end threshold ==='
+python3 - <<'PY'
+import re
+# enum
+p='include/linux/power_supply.h'; s=open(p).read()
+if 'END_THRESHOLD' not in s:
+ s=s.replace('POWER_SUPPLY_PROP_CHARGE_CONTROL_LIMIT_MAX,','POWER_SUPPLY_PROP_CHARGE_CONTROL_LIMIT_MAX,\n\tPOWER_SUPPLY_PROP_CHARGE_CONTROL_END_THRESHOLD,',1)
+ open(p,'w').write(s)
+# sysfs attr
+p='drivers/power/supply/power_supply_sysfs.c'; s=open(p).read(); print([l for l in s.splitlines() if 'charge_control' in l])
+if 'end_threshold' not in s:
+ s=re.sub(r'(POWER_SUPPLY_ATTR\(charge_control_limit_max\);)',r'\1\nPOWER_SUPPLY_ATTR(charge_control_end_threshold);',s,count=1)
+ open(p,'w').write(s)
+# battery prop + storage
+p='drivers/power/supply/mediatek/battery/mtk_battery.c'; s=open(p).read()
+print(s[s.find('battery_set_property'):s.find('battery_set_property')+1200])
+if 'charge_limit_pct' not in s:
+ s=s.replace('static enum power_supply_property battery_props[] = {','static int charge_limit_pct = 100;\nstatic enum power_supply_property battery_props[] = {',1)
+ s=s.replace('\tPOWER_SUPPLY_PROP_CAPACITY_LEVEL,','\tPOWER_SUPPLY_PROP_CAPACITY_LEVEL,\n\tPOWER_SUPPLY_PROP_CHARGE_CONTROL_END_THRESHOLD,',1)
+ open(p,'w').write(s)
+PY
+grep -rn 'END_THRESHOLD\|charge_limit_pct' include/linux/power_supply.h drivers/power/supply/power_supply_sysfs.c drivers/power/supply/mediatek/battery/mtk_battery.c
+echo '=== items123 done no MGLRU ==='
+
+python3 - <<'PY'
+p='drivers/power/supply/mediatek/battery/mtk_battery.c'; s=open(p).read()
+if 'val->intval = charge_limit_pct' not in s:
+ s=s.replace('case POWER_SUPPLY_PROP_CAPACITY_LEVEL:','case POWER_SUPPLY_PROP_CHARGE_CONTROL_END_THRESHOLD:\n\t\tval->intval = charge_limit_pct;\n\t\tbreak;\n\tcase POWER_SUPPLY_PROP_CAPACITY_LEVEL:')
+ i=s.find('battery_set_property'); j=s.find('switch',i); k=s.find('{',j)
+ s=s[:k+1]+'\n\tcase POWER_SUPPLY_PROP_CHARGE_CONTROL_END_THRESHOLD:\n\t\tif (val->intval < 50 || val->intval > 100) return -EINVAL;\n\t\tcharge_limit_pct = val->intval;\n\t\treturn 0;'+s[k+1:]
+ open(p,'w').write(s)
+print('charge cases',s.count('charge_limit_pct'))
+PY
