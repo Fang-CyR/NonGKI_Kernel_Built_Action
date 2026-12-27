@@ -17,7 +17,7 @@ jobs:
           exec > >(tee audit.log) 2>&1
           source config-xxksu.env
           echo "KERNEL_SOURCE=$KERNEL_SOURCE BRANCH=$KERNEL_BRANCH DEFCONFIG=$DEFCONFIG_NAME"
-          git clone --depth 1 -b "$KERNEL_BRANCH" "$KERNEL_SOURCE" kernel
+          git clone --depth 1 -b "$KERNEL_SOURCE_BRANCH" "$KERNEL_SOURCE" kernel
           cd kernel
           echo '== HEAD =='; git log -1 --oneline; head -5 Makefile
           echo '== apply CIP as in build =='
