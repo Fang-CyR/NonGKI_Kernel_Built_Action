@@ -10,15 +10,20 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: Audit10 mali wifi battery
+      - name: Audit11 details
         shell: bash
         run: |
+          set +e
           source config-xxksu.env
           git clone -q --depth 1 -b "$KERNEL_SOURCE_BRANCH" "$KERNEL_SOURCE" kernel
           cd kernel
-          echo ==MALI process_mm==; grep -rn 'process_mm' drivers/misc/mediatek/gpu/gpu_mali/mali_bifrost/mali-r25p0/drivers/gpu/arm/midgard/ | head -n 80
-          echo ==MALI context init term==; grep -rn 'kbase_context_common_init\|kbase_context_common_term\|kbase_context_init\|kbase_context_term' drivers/misc/mediatek/gpu/gpu_mali/mali_bifrost/mali-r25p0/drivers/gpu/arm/midgard/*.c | head -n 40
-          echo ==WIFI patch==; curl -sL https://github.com/LineageOS/android_kernel_motorola_mt6765/commit/293d70a.patch | head -n 300
-          echo ==BATTERY props==; grep -rn 'CHARGE_CONTROL\|charge_control\|POWER_SUPPLY_PROP_CAPACITY\|set_property\|property_is_writeable' drivers/power/supply/mediatek/ include/linux/power_supply.h | head -n 100
-          echo ==DEFCONFIG==; grep -E 'USB_CONFIGFS_F_HID|IP_SET|NFQUEUE|TARGET_HL|WIREGUARD|LRU_GEN|MAPLE|TCP_CONG_BBR|LZ4' arch/arm64/configs/merlin_defconfig || true
-          echo ==PSY enum==; grep -n 'CHARGE_CONTROL\|CAPACITY_LEVEL' include/linux/power_supply.h
+          M=drivers/misc/mediatek/gpu/gpu_mali/mali_bifrost/mali-r25p0/drivers/gpu/arm/midgard
+          echo ==CTX 150-260==; sed -n '150,260p' $M/mali_kbase_context.c
+          echo ==MEM 3060-3200==; sed -n '3060,3200p' $M/mali_kbase_mem_linux.c
+          echo ==CORE 880-940==; sed -n '880,940p' $M/mali_kbase_core_linux.c
+          echo ==WIFI patch==; curl -sL https://github.com/LineageOS/android_kernel_motorola_mt6765/commit/293d70a.patch | head -n 250
+          echo ==BATTERY==; grep -rn 'CHARGE_CONTROL\|charge_control\|set_property\|property_is_writeable' drivers/power/supply/mediatek/ include/linux/power_supply.h | head -n 80
+          ls drivers/power/supply/mediatek/battery/ 2>/dev/null; grep -rln 'mtk_battery' drivers/power/supply/mediatek/ | head
+          echo ==DEFCONFIG==; grep -E 'USB_CONFIGFS_F_HID|IP_SET|NFQUEUE|TARGET_HL|WIREGUARD|LRU_GEN|MAPLE|TCP_CONG_BBR' arch/arm64/configs/merlin_defconfig
+          echo ==PSY==; grep -n 'CHARGE_CONTROL\|CAPACITY' include/linux/power_supply.h | head -n 30
+          true
