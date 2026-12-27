@@ -10,26 +10,16 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: Audit4 patch-url tests
+      - name: Audit5 failed patches detail
         shell: bash
         run: |
           set +e
           source config-xxksu.env
           git clone -q --depth 1 -b "$KERNEL_SOURCE_BRANCH" "$KERNEL_SOURCE" kernel
           cd kernel
-          bash ../patches/binder_freeze.sh; echo freeze_exit=$?
-          echo '== binder patch apply tests =='
-          for h in 5a32bfd23022 68a28f551e46 46f1dea17b0e 252a2a5569eb a53e15e592b4 6c88024cab83 9d053f985613; do
-            echo "--- $h ---"
-            curl -fsSL "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/patch/?id=$h" -o /tmp/p.patch; echo curl=$?; grep -E '^Subject:|^ drivers|^---' /tmp/p.patch | head -n 5
-            git apply --check -v /tmp/p.patch 2>&1 | tail -n 5; echo apply_check=${PIPESTATUS[0]}
-          done
-          echo '== wifi patch =='
-          curl -fsSL "https://github.com/LineageOS/android_kernel_motorola_mt6765/commit/293d70a.patch" -o /tmp/w.patch; echo curl=$?; grep -E '^Subject:|^diff --git' /tmp/w.patch | head -n 20
-          git apply --check -v /tmp/w.patch 2>&1 | tail -n 10; echo wifi_apply_check=${PIPESTATUS[0]}
-          echo '== mali process_mm =='
-          M=drivers/misc/mediatek/gpu/gpu_mali/mali_bifrost/mali-r25p0/drivers/gpu/arm/midgard
-          grep -RIn 'process_mm' $M --include='*.c' --include='*.h'
-          echo '== charge get/set =='
-          sed -n '600,780p' drivers/power/supply/mediatek/battery/mtk_battery.c
+          bash ../patches/binder_freeze.sh >/dev/null; echo freeze=$?
+          for h in 5a32bfd23022 68a28f551e46 252a2a5569eb 6c88024cab83; do echo "===PATCH $h==="; curl -fsSL "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/patch/?id=$h" | sed -n '/^diff --git/,$p'; done
+          echo '===WIFI PATCH==='; curl -fsSL "https://github.com/LineageOS/android_kernel_motorola_mt6765/commit/293d70a.patch" | head -n 120
+          echo '===MALI==='; M=drivers/misc/mediatek/gpu/gpu_mali/mali_bifrost/mali-r25p0/drivers/gpu/arm/midgard; grep -RIn 'process_mm' $M --include='*.c' --include='*.h'
+          echo '===CHARGE==='; sed -n '600,780p' drivers/power/supply/mediatek/battery/mtk_battery.c
           true
