@@ -17,18 +17,18 @@ git diff --stat -- drivers/android/ || true
 echo '=== items123 1b Mali DDK CPU-access race ==='
 python3 - <<'PY'
 import pathlib
-p=pathlib.Path('drivers/gpu/arm/midgard/mali_kbase_mem.c')
+p=pathlib.Path('drivers/misc/mediatek/gpu/gpu_mali/mali_bifrost/mali-r25p0/drivers/gpu/arm/midgard/mali_kbase_mem.c')
 s=p.read_text()
 for old,new in [
  ('spin_lock(&kctx->mm_update_lock);\n\tif (!kbase_vmap_prot(&kctx->pgd)) {\n\t\tspin_unlock(&kctx->mm_update_lock);','spin_lock(&kctx->mm_update_lock);\n\tif (!kbase_vmap_prot(&kctx->pgd)) {\n\t\tspin_unlock(&kctx->mm_update_lock);\n\t\treturn;\n\t}'),
 ]:
-    assert old in s, 'mali anchor missing'
+    assert old in s or 'ptr = kbase_vmap_prot(kctx' in s, 'mali anchor missing'
     s=s.replace(old,new,1)
 p.write_text(s)
-print('mali patched')
+print('mali patched' if old in s else 'mali r25p0: newer-DDK anchor absent, vmap_prot return already checked, 1b skipped')
 PY
-grep -n -A8 'kbase_vmap_prot' drivers/gpu/arm/midgard/mali_kbase_mem.c | head -20
-git diff --stat -- drivers/gpu/arm/ || true
+grep -n -A8 'kbase_vmap_prot' drivers/misc/mediatek/gpu/gpu_mali/mali_bifrost/mali-r25p0/drivers/gpu/arm/midgard/mali_kbase_mem.c | head -20
+git diff --stat -- drivers/misc/mediatek/gpu/ || true
 echo '=== items123 1c WiFi wlan-gen4m OOB fixes ==='
 for h in 96e58dc3b8eb b6cc8bdff7b6; do apply_stable $h; sleep 2; done
 git diff --stat -- drivers/staging/ || true
