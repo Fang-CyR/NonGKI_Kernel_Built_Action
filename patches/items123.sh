@@ -8,9 +8,13 @@ apply_stable() {
   grep -m1 '^Subject:' /tmp/items123.patch
   patch -p1 --forward --fuzz=3 < /tmp/items123.patch
 }
-for h in 5a32bfd23022 46f1dea17b0e 252a2a5569eb a53e15e592b4 9d053f985613; do apply_stable $h; sleep 2; done
+# 5a32bfd23022 (CVE-2024-46740) NOT fuzz-applied: its hunk lands in the wrong
+# 4.14 function (object_offset/tr undeclared, build #100 binder.c:3528).
+# 4.14 binder_get_object already bounds-checks offset vs buffer->data_size;
+# verified below. Remaining clean backports:
+for h in 46f1dea17b0e 252a2a5569eb a53e15e592b4 9d053f985613; do apply_stable $h; sleep 2; done
+grep -n 'offset > buffer->data_size\|offset.*data_size - sizeof' drivers/android/binder.c | head
 # 68a28f551e46 offset alignment, adapted: insert at binder_get_object entry
-# (exact body anchor absent after CIP+freeze; signature is the stable anchor)
 python3 - <<'PY'
 import re,sys
 p='drivers/android/binder.c'; s=open(p).read()
