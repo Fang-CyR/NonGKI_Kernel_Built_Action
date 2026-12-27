@@ -10,43 +10,26 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: Audit3 candidate tests
+      - name: Audit4 patch-url tests
         shell: bash
         run: |
           set +e
           source config-xxksu.env
-          git clone --depth 1 -b "$KERNEL_SOURCE_BRANCH" "$KERNEL_SOURCE" kernel
+          git clone -q --depth 1 -b "$KERNEL_SOURCE_BRANCH" "$KERNEL_SOURCE" kernel
           cd kernel
-          git config user.email a@a; git config user.name a
-          echo '== apply binder_freeze as build does =='
           bash ../patches/binder_freeze.sh; echo freeze_exit=$?
-          git add -A; git commit -qm freeze || true
-          echo '== binder candidate cherry-pick tests =='
-          git remote add stable https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git
+          echo '== binder patch apply tests =='
           for h in 5a32bfd23022 68a28f551e46 46f1dea17b0e 252a2a5569eb a53e15e592b4 6c88024cab83 9d053f985613; do
             echo "--- $h ---"
-            git fetch -q --depth=2 stable $h && git show --stat --format='%h %s' FETCH_HEAD | head -n 20
-            git cherry-pick -n FETCH_HEAD; echo cherry_exit=$?
-            git diff --cached --stat; git diff --name-only --diff-filter=U
-            git cherry-pick --abort 2>/dev/null; git reset -q --hard HEAD; git clean -fdq
+            curl -fsSL "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/patch/?id=$h" -o /tmp/p.patch; echo curl=$?; grep -E '^Subject:|^ drivers|^---' /tmp/p.patch | head -n 5
+            git apply --check -v /tmp/p.patch 2>&1 | tail -n 5; echo apply_check=${PIPESTATUS[0]}
           done
-          echo '== wifi candidate =='
-          git remote add moto https://github.com/LineageOS/android_kernel_motorola_mt6765.git
-          git fetch -q --depth=2 moto 293d70a && git show --stat --format='%h %s%n%b' FETCH_HEAD | head -n 60
-          git cherry-pick -n FETCH_HEAD; echo wifi_cherry_exit=$?
-          git diff --cached --stat; git diff --name-only --diff-filter=U
-          git cherry-pick --abort 2>/dev/null; git reset -q --hard HEAD; git clean -fdq
-          echo '== mali process_mm r25 =='
+          echo '== wifi patch =='
+          curl -fsSL "https://github.com/LineageOS/android_kernel_motorola_mt6765/commit/293d70a.patch" -o /tmp/w.patch; echo curl=$?; grep -E '^Subject:|^diff --git' /tmp/w.patch | head -n 20
+          git apply --check -v /tmp/w.patch 2>&1 | tail -n 10; echo wifi_apply_check=${PIPESTATUS[0]}
+          echo '== mali process_mm =='
           M=drivers/misc/mediatek/gpu/gpu_mali/mali_bifrost/mali-r25p0/drivers/gpu/arm/midgard
-          grep -RIn 'process_mm' $M --include='*.c' --include='*.h' | head -n 80
-          echo '== charge limit semantics =='
-          sed -n '700,840p' drivers/power/supply/mediatek/battery/mtk_battery.c
-          grep -RIn 'charge_control_limit\|CHARGE_CONTROL_LIMIT\|charging_enabled' drivers/power/supply/mediatek/battery/ include/linux/power_supply.h | head -n 80
-          echo '== wireguard compat test =='
-          git clone -q --depth 1 https://github.com/WireGuard/wireguard-linux-compat.git /tmp/wg && ls /tmp/wg/kernel-tree-scripts/
-          (cd /tmp/wg && ./kernel-tree-scripts/create-patch.sh > /tmp/wg.patch; echo wg_patch_exit=$?; wc -l /tmp/wg.patch; head -n 40 /tmp/wg.patch)
-          git apply --check /tmp/wg.patch; echo wg_apply_check=$?
-          echo '== netfilter kconfig deps =='
-          grep -A3 -E '^config (IP_SET|NETFILTER_XT_SET|NETFILTER_XT_TARGET_NFQUEUE|NETFILTER_XT_TARGET_HL|IP6_NF_TARGET_HL|NETFILTER_NETLINK_QUEUE)$' net/netfilter/Kconfig net/ipv4/netfilter/Kconfig net/ipv6/netfilter/Kconfig
-          grep -E 'CONFIG_(IP_SET|NETFILTER_XT_SET|NETFILTER_XT_TARGET_NFQUEUE|NETFILTER_XT_TARGET_HL|IP6_NF_TARGET_HL|NETFILTER_NETLINK_QUEUE|NETFILTER_XT_MATCH_OWNER|IP_NF_IPTABLES|IP6_NF_IPTABLES)' arch/arm64/configs/merlin_defconfig; echo defconfig_grep=$?
+          grep -RIn 'process_mm' $M --include='*.c' --include='*.h'
+          echo '== charge get/set =='
+          sed -n '600,780p' drivers/power/supply/mediatek/battery/mtk_battery.c
           true
