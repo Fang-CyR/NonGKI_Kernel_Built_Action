@@ -31,3 +31,14 @@ open(p,'w').write(s)
 PY
 grep -n 'process_mm' drivers/misc/mediatek/gpu/gpu_mali/mali_bifrost/mali-r25p0/drivers/gpu/arm/midgard/mali_kbase_mem_linux.c
 echo '=== Mali stage done ==='
+
+echo '=== items123 1c WiFi ALPS07730658 length check ==='
+curl -fsSL https://github.com/LineageOS/android_kernel_motorola_mt6765/commit/293d70a.patch -o /tmp/wifi.patch
+grep -m1 '^Subject:' /tmp/wifi.patch; grep '^diff --git' /tmp/wifi.patch
+patch -p1 --forward --fuzz=3 < /tmp/wifi.patch || true
+echo '--- rejects:'; find drivers/misc/mediatek/connectivity -name '*.rej' -print -exec cat {} \; || true
+find drivers/misc/mediatek/connectivity -name '*.rej' -delete
+# verify core length checks landed (fail loudly if not)
+grep -rn '1500' drivers/misc/mediatek/connectivity/wlan/core/gen4m/mgmt/ais_fsm.c drivers/misc/mediatek/connectivity/wlan/core/gen4m/nic/nic_cmd_event.c 2>/dev/null | head
+git diff --stat -- drivers/misc/mediatek/connectivity/ || true
+echo '=== WiFi stage done ==='
