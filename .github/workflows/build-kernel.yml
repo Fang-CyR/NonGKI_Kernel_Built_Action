@@ -364,13 +364,13 @@ jobs:
             if [ ${{ env.USE_GCC }} = true ]; then
                 make -j$(nproc --all) CC="ccache gcc" O=out ARCH=${{ env.KERNEL_ARCH }} ${{ env.EXTRA_CMDS }}
             else
-                make -j$(nproc --all) CC="ccache clang" O=out ARCH=${{ env.KERNEL_ARCH }} ${{ env.EXTRA_CMDS }} KAFLAGS=-no-integrated-as KCFLAGS=-no-integrated-as
+                make -j$(nproc --all) CC="ccache clang" O=out ARCH=${{ env.KERNEL_ARCH }} ${{ env.EXTRA_CMDS }} KAFLAGS=-no-integrated-as KCFLAGS="-no-integrated-as -Wno-default-const-init-var-unsafe"
             fi
         else
             if [ ${{ env.USE_GCC }} = true ]; then
                 make -j$(nproc --all) CC=gcc O=out ARCH=${{ env.KERNEL_ARCH }} ${{ env.EXTRA_CMDS }}
             else
-                make -j$(nproc --all) CC=clang O=out ARCH=${{ env.KERNEL_ARCH }} ${{ env.EXTRA_CMDS }} KAFLAGS=-no-integrated-as KCFLAGS=-no-integrated-as
+                make -j$(nproc --all) CC=clang O=out ARCH=${{ env.KERNEL_ARCH }} ${{ env.EXTRA_CMDS }} KAFLAGS=-no-integrated-as KCFLAGS="-no-integrated-as -Wno-default-const-init-var-unsafe"
             fi
         fi
 
