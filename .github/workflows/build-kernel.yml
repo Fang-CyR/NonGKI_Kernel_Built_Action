@@ -10,8 +10,8 @@ on:
         - 'lancelot'
         - 'merlin'
         - 'selene'
-      build_ksun:
-        description: 'Build KSUN Full (Hookless SUSFS + NoMount)'
+      build_xxksu:
+        description: 'Build xxksu A13+'
         required: true
         default: true
         type: boolean
@@ -27,7 +27,7 @@ jobs:
         name: Generate build matrix
         run: |
           targets=()
-          if [[ "${{ github.event.inputs.build_ksun }}" == "true" ]]; then targets+=("xxksu"); fi
+          if [[ "${{ github.event.inputs.build_xxksu }}" == "true" ]]; then targets+=("xxksu"); fi
           json=$(printf '%s\n' "${targets[@]}" | jq -R . | jq -s '{target: .}')
           echo "matrix<<EOF" >> $GITHUB_OUTPUT
           echo "$json" >> $GITHUB_OUTPUT
@@ -64,8 +64,6 @@ jobs:
         TARGET_CONFIG_FILENAME="${TARGET_CONFIG_FILENAME/-old/}"
         TARGET_CONFIG_FILENAME_SUFFIX=$TARGET_CONFIG_FILENAME
         grep -v -E "^#|^\n" config-${TARGET_CONFIG_FILENAME_SUFFIX}.env | sed 's/ #.*//; s/#.*//' >> $GITHUB_ENV
-        echo "ENABLE_KERNELSU=true" >> "$GITHUB_ENV"
-        echo "KPM_SUPPORT=false" >> "$GITHUB_ENV"
         if [[ "${{ matrix.target }}" == *"-old" ]]; then
             echo "ANDROID_TAG=[A11+]" >> $GITHUB_ENV
         else
@@ -218,59 +216,59 @@ jobs:
             echo "HAVE_SOURCE_BOOT_IMAGE=true" >> $GITHUB_ENV
         fi
 
-    - name: Setup KSUN (Hookless SUSFS + NoMount)
+    - name: Setup KernelSU
       if: env.ENABLE_KERNELSU == 'true'
-      shell: bash
       run: |
-        set -euo pipefail
-        cd "$GITHUB_WORKSPACE/kernel_workspace/android-kernel"
-
-        # Keep existing device-specific restore patch, if present.
-        if [ -f "$GITHUB_WORKSPACE/patches/fastcharge_restore.sh" ]; then
-          bash "$GITHUB_WORKSPACE/patches/fastcharge_restore.sh"
+        cd $GITHUB_WORKSPACE/kernel_workspace/android-kernel
+        bash $GITHUB_WORKSPACE/patches/fastcharge_restore.sh; curl -LSs "$KERNELSU_SETUP_SOURCE" | bash -s ${{ env.KERNELSU_TAG }}
+        KSU_VERSION="_$(cd $(echo "$KERNELSU_SETUP_SOURCE" | cut -d/ -f5) || cd KernelSU && expr $(git rev-list --count HEAD) + 10200)"
+        echo "UPLOADNAME=-KernelSU-${{ matrix.target }}$KSU_VERSION" >> $GITHUB_ENV
+        if [ "$ENABLE_SUSFS" = "true" ]; then
+          git clone --depth=1 -b "$SUSFS_BRANCH" "$SUSFS_SOURCE" /tmp/susfs4ksu
+          if [ -d /tmp/susfs4ksu/kernel_patches/fs ]; then cp -r /tmp/susfs4ksu/kernel_patches/fs/* fs/; cp -r /tmp/susfs4ksu/kernel_patches/include/linux/* include/linux/; fi; patch -p1 -F3 < "/tmp/susfs4ksu/$SUSFS_PATCH" || true
+          if find . -name '*.rej' | grep -q .; then
+            echo "SUSFS patch rejects:"
+            find . -name '*.rej' -print -exec cat {} +
+            exit 1
+          fi
+        set -x; python3 -u $GITHUB_WORKSPACE/patches/susfs_fixup.py; set +x
+        fi
+        if [ "$ENABLE_NOMOUNT" = "true" ]; then curl -LSs "$NOMOUNT_SETUP_SOURCE" | bash -s "$NOMOUNT_TAG"; fi
+        if [ ${{ env.KSU_REVERT }} = true ]; then
+            git apply $GITHUB_WORKSPACE/patches/KSU_REVERT.patch
         fi
 
-        # KSUN setup script installs the susfs+nomount-hookless branch.
-        curl -fLSs "https://raw.githubusercontent.com/MirahSyakilla/KSUN/latest/kernel/setup.sh" | bash -
-
-        test -L drivers/kernelsu || test -d drivers/kernelsu
-        test -f drivers/kernelsu/Kconfig
-        KSU_COMMIT="$(git -C KernelSU-Next rev-parse --short HEAD)"
-        echo "UPLOADNAME=-KSUN-Full-${KSU_COMMIT}" >> "$GITHUB_ENV"
-        echo "KSUN_COMMIT=${KSU_COMMIT}" >> "$GITHUB_ENV"
-
-        # This KSUN branch contains SUSFS and NoMount internally.
-        # Do not apply the old external SUSFS/NoMount setup scripts or KSU patches.
-        echo "KSUN_SETUP_OK=true" >> "$GITHUB_ENV"
 
     - name: Setup Configuration for kernel
       run: |
         cd $GITHUB_WORKSPACE/kernel_workspace/android-kernel
-        if [ "${{ env.ENABLE_KERNELSU }}" = "true" ]; then
-          DEFCONFIG="arch/${{ env.KERNEL_ARCH }}/configs/${DEVICE}_defconfig"
-          test -f "$DEFCONFIG"
-
-          # Remove stale/foreign KSU settings before adding the exact KSUN profile.
-          sed -i -E '/^(CONFIG_KSU|CONFIG_KSU_[A-Z0-9_]+|CONFIG_NOMOUNT|CONFIG_KPROBES|CONFIG_KRETPROBES|CONFIG_HAVE_KPROBES|CONFIG_KPROBE_EVENTS)=/d' "$DEFCONFIG"
-          sed -i -E '/^# (CONFIG_KSU|CONFIG_KSU_[A-Z0-9_]+|CONFIG_NOMOUNT|CONFIG_KPROBES|CONFIG_KRETPROBES|CONFIG_HAVE_KPROBES|CONFIG_KPROBE_EVENTS) is not set$/d' "$DEFCONFIG"
-
-          cat >> "$DEFCONFIG" <<'KSUN_CONFIG'
-        CONFIG_KSU=y
-        CONFIG_KSU_HOOK_CORE=y
-        CONFIG_KSU_TAMPER_SYSCALL_TABLE=y
-        CONFIG_KSU_HACK_ARM64_BRANCH_LINK=y
-        CONFIG_KSU_BL_GENERATED=y
-        CONFIG_KSU_HOOKLESS_SUSFS=y
-        CONFIG_KSU_HOOKLESS_NOMOUNT=y
-        CONFIG_KALLSYMS=y
-        CONFIG_KALLSYMS_ALL=y
-        CONFIG_KEYS=y
-        CONFIG_EXT4_FS=y
-        # CONFIG_KPROBES is not set
-        # CONFIG_KRETPROBES is not set
-        KSUN_CONFIG
-
-          echo "KSUN_PROFILE=full-hookless" >> "$GITHUB_ENV"
+        if [ ${{ env.ENABLE_KERNELSU }} = true ]; then
+            if [ ${{ env.KSU_HOOKS_PATCH }} = true ]; then
+                git apply $GITHUB_WORKSPACE/patches/KSU_HOOKS_PATCH.patch
+                if grep -q "CONFIG_KSU" arch/${{ env.KERNEL_ARCH }}/configs/${DEVICE}_defconfig; then
+                    sed -i 's/# CONFIG_KSU is not set/CONFIG_KSU=y/g' arch/${{ env.KERNEL_ARCH }}/configs/${DEVICE}_defconfig
+                    sed -i 's/CONFIG_KSU=n/CONFIG_KSU=y/g' arch/${{ env.KERNEL_ARCH }}/configs/${DEVICE}_defconfig
+                else
+                    echo "CONFIG_KSU=y" >> arch/${{ env.KERNEL_ARCH }}/configs/${DEVICE}_defconfig
+                fi
+            fi
+            if [ ${{ env.ADD_KPROBES_CONFIG }} = true -a ${{ env.KSU_HOOKS_PATCH }} != true ]; then
+                echo "CONFIG_MODULES=y" >> arch/${{ env.KERNEL_ARCH }}/configs/${DEVICE}_defconfig
+                echo "CONFIG_KPROBES=y" >> arch/${{ env.KERNEL_ARCH }}/configs/${DEVICE}_defconfig
+                echo "CONFIG_HAVE_KPROBES=y" >> arch/${{ env.KERNEL_ARCH }}/configs/${DEVICE}_defconfig
+                echo "CONFIG_KPROBE_EVENTS=y" >> arch/${{ env.KERNEL_ARCH }}/configs/${DEVICE}_defconfig
+            fi
+        for config in CONFIG_KSU=y \
+                      CONFIG_KSU_EXTRAS=y \
+                      CONFIG_KSU_TAMPER_SYSCALL_TABLE=y \
+                      CONFIG_KSU_THRONE_TRACKER_ALWAYS_THREADED=y \
+                      CONFIG_KSU_FEATURE_SULOG=y \
+                      CONFIG_KSU_FEATURE_ADBROOT=y
+        do
+        echo "$config" >> arch/${{ env.KERNEL_ARCH }}/configs/${DEVICE}_defconfig
+        done
+        if [ "$ENABLE_SUSFS" = "true" ]; then echo "CONFIG_KSU_SUSFS=y" >> arch/${{ env.KERNEL_ARCH }}/configs/${DEVICE}_defconfig; else echo "# CONFIG_KSU_SUSFS is not set" >> arch/${{ env.KERNEL_ARCH }}/configs/${DEVICE}_defconfig; fi
+          if [ "$ENABLE_NOMOUNT" = "true" ]; then echo "CONFIG_NOMOUNT=y" >> arch/${{ env.KERNEL_ARCH }}/configs/${DEVICE}_defconfig; fi
         echo "CONFIG_SDCARD_FS=y" >> arch/${{ env.KERNEL_ARCH }}/configs/${DEVICE}_defconfig
           if [ -n "$LOCALVERSION" ]; then sed -i "s/^CONFIG_LOCALVERSION=.*/CONFIG_LOCALVERSION=\"$LOCALVERSION\"/" arch/${{ env.KERNEL_ARCH }}/configs/${DEVICE}_defconfig; sed -i -e 's/^CONFIG_LOCALVERSION_AUTO=.*/CONFIG_LOCALVERSION_AUTO=y/' -e 's/^# CONFIG_LOCALVERSION_AUTO is not set/CONFIG_LOCALVERSION_AUTO=y/' arch/${{ env.KERNEL_ARCH }}/configs/${DEVICE}_defconfig; grep -q '^CONFIG_LOCALVERSION_AUTO=y' arch/${{ env.KERNEL_ARCH }}/configs/${DEVICE}_defconfig || echo "CONFIG_LOCALVERSION_AUTO=y" >> arch/${{ env.KERNEL_ARCH }}/configs/${DEVICE}_defconfig; grep -q '^CONFIG_LOCALVERSION=' arch/${{ env.KERNEL_ARCH }}/configs/${DEVICE}_defconfig || echo "CONFIG_LOCALVERSION=\"$LOCALVERSION\"" >> arch/${{ env.KERNEL_ARCH }}/configs/${DEVICE}_defconfig; fi
         echo "CONFIG_MICROTRUST_TEE_SUPPORT=y" >> arch/${{ env.KERNEL_ARCH }}/configs/${DEVICE}_defconfig
@@ -332,12 +330,6 @@ jobs:
             cd $GITHUB_WORKSPACE/kernel_workspace/android-kernel
         fi
 
-    - name: KSUN compatibility notice
-      if: env.ENABLE_KERNELSU == 'true'
-      run: |
-        echo "::warning::KSUN hookless SUSFS + NoMount is validated upstream on ARM64 5.4.302; kernel 4.14 is not listed as validated. This build is experimental and may fail compilation or runtime."
-        echo "KSUN Full profile selected; KPROBES and KRETPROBES are explicitly disabled."
-
     - name: Setup ccache
       if: env.ENABLE_CCACHE == 'true'
       uses: hendrikmuhs/ccache-action@v1.2
@@ -363,20 +355,11 @@ jobs:
         fi
         export KBUILD_BUILD_HOST=Github-Action
         export KBUILD_BUILD_USER=$(echo ${{ github.actor }} | tr A-Z a-z)
+        if [ -n ${{ env.KSU_EXPECTED_SIZE }} ] && [ -n ${{ env.KSU_EXPECTED_HASH }} ]; then
+          export KSU_EXPECTED_SIZE=${{ env.KSU_EXPECTED_SIZE }}
+          export KSU_EXPECTED_HASH=${{ env.KSU_EXPECTED_HASH }}
+        fi
         unset LOCALVERSION; make -j$(nproc --all) CC=clang O=out ARCH=${{ env.KERNEL_ARCH }} ${{ env.EXTRA_CMDS }} KAFLAGS=-no-integrated-as KCFLAGS=-no-integrated-as ${DEVICE}_defconfig
-        grep -qx 'CONFIG_KSU=y' out/.config
-        grep -qx 'CONFIG_KSU_HOOK_CORE=y' out/.config
-        grep -qx 'CONFIG_KSU_TAMPER_SYSCALL_TABLE=y' out/.config
-        grep -qx 'CONFIG_KSU_HACK_ARM64_BRANCH_LINK=y' out/.config
-        grep -qx 'CONFIG_KSU_BL_GENERATED=y' out/.config
-        grep -qx 'CONFIG_KSU_HOOKLESS_SUSFS=y' out/.config
-        grep -qx 'CONFIG_KSU_HOOKLESS_NOMOUNT=y' out/.config
-        grep -qx 'CONFIG_KALLSYMS=y' out/.config
-        grep -qx 'CONFIG_KALLSYMS_ALL=y' out/.config
-        grep -qx 'CONFIG_KEYS=y' out/.config
-        grep -qx 'CONFIG_EXT4_FS=y' out/.config
-        grep -qx '# CONFIG_KPROBES is not set' out/.config
-        grep -qx '# CONFIG_KRETPROBES is not set' out/.config
         if [ ${{ env.ENABLE_CCACHE }} = true ]; then
             if [ ${{ env.USE_GCC }} = true ]; then
                 make -j$(nproc --all) CC="ccache gcc" O=out ARCH=${{ env.KERNEL_ARCH }} ${{ env.EXTRA_CMDS }}
@@ -409,11 +392,21 @@ jobs:
            fi
        fi
 
-    - name: Skip XXKSU KPM patch
-      if: env.KPM_SUPPORT == 'true'
+    - name: Patch xxksu Ultra KPM
+      if: env.CHECK_FILE_IS_OK == 'true' && env.KPM_SUPPORT == 'true'
       run: |
-        echo "::warning::XXKSU KPM patch is disabled for KSUN builds."
-
+        OUT_BOOT=$GITHUB_WORKSPACE/kernel_workspace/android-kernel/out/arch/${{ env.KERNEL_ARCH }}/boot
+        mkdir $GITHUB_WORKSPACE/kernel_workspace/xxksu-Patch
+        cd $GITHUB_WORKSPACE/kernel_workspace/xxksu-Patch
+        wget ${{ env.KPM_URL }}
+        cp $OUT_BOOT/Image ./
+        cp $OUT_BOOT/dts/mediatek/mt6768.dtb ./
+        chmod +x patch_linux
+        ./patch_linux
+        mv -f oImage Image
+        gzip -k Image
+        cat Image.gz *.dtb > Image.gz-dtb
+        mv -f Image.gz-dtb $OUT_BOOT/${{ env.KERNEL_IMAGE_NAME }}
 
     - name: Create flashable Anykernel3 zip (canisMajor fork)
       if: env.CHECK_FILE_IS_OK == 'true' && env.USE_ANYKERNEL3 == 'true'
